@@ -1,0 +1,42 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "fixeo-v2",
+          "appId": "1:794353030706:android:6453e6b2cdba14d65a0e2b",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "fixeo-v2",
+          "configurations": {
+            "android": "1:794353030706:android:6453e6b2cdba14d65a0e2b",
+            "ios": "1:794353030706:ios:feb4b87c7b81ba395a0e2b",
+            "macos": "1:794353030706:ios:feb4b87c7b81ba395a0e2b",
+            "web": "1:794353030706:web:1aaa64b6f91185a35a0e2b",
+            "windows": "1:794353030706:web:b5a0455a342a4ded5a0e2b"
+          }
+        }
+      }
+    }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "disallowLegacyRuntimeConfig": true,
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ],
+      "predeploy": [
+        "npm --prefix \"$RESOURCE_DIR\" run build"
+      ]
+    }
+  ]
+}

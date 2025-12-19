@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "794353030706",
+    "project_id": "fixeo-v2",
+    "storage_bucket": "fixeo-v2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:794353030706:android:6453e6b2cdba14d65a0e2b",
+        "android_client_info": {
+          "package_name": "com.example.fixeo"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDJPXGmcOURyepGewMTF3wSMSTrt6wd4wc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
