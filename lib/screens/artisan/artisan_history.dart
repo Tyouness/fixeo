@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../chat_page.dart';
 
 class ArtisanHistoryPage extends StatelessWidget {
   const ArtisanHistoryPage({super.key});
@@ -133,6 +134,7 @@ class ArtisanHistoryPage extends StatelessWidget {
               String adresse = data['address'] ?? 'Non renseignée'; // 'adresse' -> 'address'
               String phone = data['phone'] ?? '';
               Timestamp? dateCreation = data['createdAt'] as Timestamp?; // 'date' -> 'createdAt'
+              String clientEmail = data['client_email'] ?? 'Client Fixeo'; // Email pour le chat
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 16),
@@ -148,10 +150,33 @@ class ArtisanHistoryPage extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(color: Colors.orange.shade50, borderRadius: BorderRadius.circular(8)),
-                          child: Text("EN COURS", style: GoogleFonts.inter(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.orange.shade800)),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(color: Colors.orange.shade50, borderRadius: BorderRadius.circular(8)),
+                              child: Text("EN COURS", style: GoogleFonts.inter(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.orange.shade800)),
+                            ),
+                            const SizedBox(width: 12),
+                            // --- BOUTON CHAT AJOUTÉ ICI ---
+                            IconButton(
+                              constraints: const BoxConstraints(),
+                              padding: EdgeInsets.zero,
+                              icon: const Icon(Icons.chat_bubble_outline_rounded, color: Colors.blue, size: 22),
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ChatPage(
+                                      demandeId: id,
+                                      titreChantier: data['title'] ?? 'Chat',
+                                      emailDestinataire: clientEmail,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                         ),
                         Text(_calculerDuree(dateCreation), style: GoogleFonts.inter(fontSize: 12, color: Colors.grey)),
                       ],

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_fonts/google_fonts.dart'; 
 import 'client_home.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../auth/verify_email_page.dart';
 
 class ClientLoginPage extends StatefulWidget {
   const ClientLoginPage({super.key});
@@ -27,16 +29,29 @@ class _ClientLoginPageState extends State<ClientLoginPage> {
 
   Future<void> inscription() async {
     try {
-      await FirebaseAuth.instance.createUserWithEmailAndPassword(
+      final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: emailController.text.trim(),
         password: passwordController.text.trim(),
       );
+
+      // 1. CRÉATION DU PROFIL FIRESTORE (Nouveau pour le client)
+      await FirebaseFirestore.instance.collection('users').doc(credential.user!.uid).set({
+        'uid': credential.user!.uid,
+        'email': emailController.text.trim(),
+        'displayName': '', 
+        'phone': '',
+        'address': '',
+        'role': 'client',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      // 2. ENVOI DE L'EMAIL DE VÉRIFICATION
+      await credential.user?.sendEmailVerification();
+
       if (mounted) {
-        // --- CORRECTION NAVIGATION : ON VIDE L'HISTORIQUE ---
-        Navigator.pushAndRemoveUntil(
+        Navigator.push(
           context,
-          MaterialPageRoute(builder: (context) => const ClientHomePage()),
-          (route) => false, // Supprime toutes les pages précédentes
+          MaterialPageRoute(builder: (context) => const VerifyEmailPage(nextPage: ClientHomePage())),
         );
       }
     } catch (e) {
@@ -46,17 +61,25 @@ class _ClientLoginPageState extends State<ClientLoginPage> {
 
   Future<void> connexion() async {
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
+      final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: emailController.text.trim(),
         password: passwordController.text.trim(),
       );
+      
       if (mounted) {
-        // --- CORRECTION NAVIGATION : ON VIDE L'HISTORIQUE ---
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (context) => const ClientHomePage()),
-          (route) => false, // Supprime toutes les pages précédentes
-        );
+        // Si l'email n'est pas vérifié, on bloque
+        if (credential.user?.emailVerified == false) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const VerifyEmailPage(nextPage: ClientHomePage())),
+          );
+        } else {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => const ClientHomePage()),
+            (route) => false,
+          );
+        }
       }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erreur : $e')));

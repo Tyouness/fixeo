@@ -5,10 +5,73 @@ import 'package:google_fonts/google_fonts.dart';
 // Imports vers vos autres pages
 import 'client_add_demande.dart';
 import 'client_history.dart';
-import 'profile/client_profile_hub.dart'; // Lien vers le menu profil
+import 'profile/client_profile_hub.dart'; 
+// NOUVEL IMPORT POUR L'ONGLET MESSAGES
+import '../conversations_page.dart';
 
-class ClientHomePage extends StatelessWidget {
+class ClientHomePage extends StatefulWidget { // CHANGÉ EN STATEFUL POUR GÉRER LES ONGLETS
   const ClientHomePage({super.key});
+
+  @override
+  State<ClientHomePage> createState() => _ClientHomePageState();
+}
+
+class _ClientHomePageState extends State<ClientHomePage> {
+  int _currentIndex = 0;
+
+  // --- LES 3 ONGLETS PRINCIPAUX ---
+  final List<Widget> _pages = [
+    const _HomeContent(),        // 1. Accueil (ton code actuel)
+    const ClientHistoryPage(),   // 2. Mes Demandes
+    const ConversationsPage(),   // 3. MESSAGES (Inbox centralisée)
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: _pages[_currentIndex],
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, -2))
+          ],
+        ),
+        child: BottomNavigationBar(
+          currentIndex: _currentIndex,
+          onTap: (index) => setState(() => _currentIndex = index),
+          selectedItemColor: Theme.of(context).primaryColor,
+          unselectedItemColor: const Color(0xFF94A3B8),
+          showSelectedLabels: true,
+          showUnselectedLabels: true,
+          type: BottomNavigationBarType.fixed,
+          backgroundColor: Colors.white,
+          elevation: 0,
+          items: const [
+            BottomNavigationBarItem(
+              icon: Icon(Icons.home_rounded),
+              activeIcon: Icon(Icons.home_rounded),
+              label: "Accueil",
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.assignment_rounded),
+              activeIcon: Icon(Icons.assignment_rounded),
+              label: "Mes Demandes",
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.chat_bubble_rounded),
+              activeIcon: Icon(Icons.chat_bubble_rounded),
+              label: "Messages",
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// --- NOUS ISOLONS TON CODE ACTUEL ICI POUR NE PAS TOUCHER À TES LIGNES ---
+class _HomeContent extends StatelessWidget {
+  const _HomeContent();
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +83,7 @@ class ClientHomePage extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        automaticallyImplyLeading: false, // Pas de flèche retour sur l'accueil
+        automaticallyImplyLeading: false, 
         title: Row(
           children: [
             Icon(Icons.location_on, size: 18, color: Theme.of(context).primaryColor),
@@ -32,19 +95,7 @@ class ClientHomePage extends StatelessWidget {
           ],
         ),
         actions: [
-          // Bouton Historique
-          IconButton(
-            icon: const Icon(Icons.history_rounded, color: Color(0xFF1E293B)),
-            tooltip: "Mes demandes",
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const ClientHistoryPage()),
-              );
-            },
-          ),
-          
-          // BOUTON PROFIL (Connecté au nouveau menu)
+          // BOUTON PROFIL (Conservé dans l'AppBar pour l'accès rapide)
           IconButton(
             icon: CircleAvatar(
               radius: 14,

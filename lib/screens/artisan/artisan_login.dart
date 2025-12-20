@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart'; // IMPORTANT
 import 'package:google_fonts/google_fonts.dart';
 import 'artisan_home.dart';
+import '../auth/verify_email_page.dart';
 
 class ArtisanLoginPage extends StatefulWidget {
   const ArtisanLoginPage({super.key});
@@ -22,48 +23,85 @@ class _ArtisanLoginPageState extends State<ArtisanLoginPage> {
   bool isLoginMode = false; 
   bool isLoading = false;
 
-  Future<void> validerFormulaire() async {
+ Future<void> validerFormulaire() async {
     setState(() => isLoading = true);
     try {
+      UserCredential? credential;
+
       if (isLoginMode) {
-        // CONNEXION SIMPLE
-        await FirebaseAuth.instance.signInWithEmailAndPassword(
+        // 1. CONNEXION
+        credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
           email: emailController.text.trim(),
           password: passwordController.text.trim(),
         );
       } else {
-        // INSCRIPTION + ENREGISTREMENT DB
-        if(nameController.text.isEmpty || phoneController.text.isEmpty) {
-           throw FirebaseAuthException(code: 'missing-fields', message: "Nom et téléphone requis.");
+        // 2. INSCRIPTION
+        if (nameController.text.isEmpty || phoneController.text.isEmpty) {
+          throw FirebaseAuthException(
+            code: 'missing-fields', 
+            message: "Nom de l'entreprise et téléphone requis."
+          );
         }
 
-        final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
           email: emailController.text.trim(),
           password: passwordController.text.trim(),
         );
 
-        // ON ÉCRIT DANS FIRESTORE
+        // 3. CRÉATION DU PROFIL PRO DANS FIRESTORE
         await FirebaseFirestore.instance.collection('users').doc(credential.user!.uid).set({
           'uid': credential.user!.uid,
           'email': emailController.text.trim(),
           'displayName': nameController.text.trim(),
           'phone': phoneController.text.trim(),
-          'role': 'artisan', // Critique pour le Splash Screen
+          'phoneVerified': false, // Structure prête pour V1.1
+          'role': 'artisan',
           'createdAt': FieldValue.serverTimestamp(),
+          
+          // --- CHAMPS STATS PRO (Initialisation) ---
+          'avgRating': 0.0,
+          'ratingCount': 0,
+          'jobsCompleted': 0,
+          'bio': '',
+          'categories': [], // Multi-select prêt
+          'city': '',
+          'interventionRadius': 20, // Rayon par défaut en km
         });
+
+        // 4. ENVOI DE L'EMAIL DE VÉRIFICATION
+        await credential.user?.sendEmailVerification();
       }
 
-      if (mounted) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (context) => const ArtisanHomePage()),
-          (route) => false,
-        );
+      // --- LOGIQUE DE NAVIGATION ---
+      if (mounted && credential != null) {
+        final user = credential.user;
+        
+        // On rafraîchit l'état de l'utilisateur pour être sûr
+        await user?.reload();
+
+        if (user?.emailVerified == false) {
+          // Redirection vers l'écran de blocage si pas vérifié
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const VerifyEmailPage(nextPage: ArtisanHomePage()),
+            ),
+          );
+        } else {
+          // Accès direct si déjà vérifié (cas du login classique)
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => const ArtisanHomePage()),
+            (route) => false,
+          );
+        }
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur : $e'), backgroundColor: Colors.red),
+      );
     } finally {
-      if(mounted) setState(() => isLoading = false);
+      if (mounted) setState(() => isLoading = false);
     }
   }
 
