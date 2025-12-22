@@ -12,7 +12,20 @@
           "package_name": "com.example.fixeo"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "794353030706-b8cchgs20tnkoktk5u6qulggqi7d416n.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.fixeo",
+            "certificate_hash": "8573dd95696465c4a854c5dbe83b59d07e0453d6"
+          }
+        },
+        {
+          "client_id": "794353030706-ha3if34jkli47vkis48k53chorvabj39.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDJPXGmcOURyepGewMTF3wSMSTrt6wd4wc"
@@ -20,7 +33,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "794353030706-ha3if34jkli47vkis48k53chorvabj39.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "794353030706-b292ijcgdp8rntaaal4fg2cfqjckc2ds.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.fixeo"
+              }
+            }
+          ]
         }
       }
     }

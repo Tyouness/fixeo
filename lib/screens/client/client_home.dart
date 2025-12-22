@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart'; // Nécessaire pour le rôle
 import 'package:google_fonts/google_fonts.dart';
+
+// --- IMPORT DES CONSTANTES ---
+import '../../constants/categories.dart'; 
 
 // Imports vers vos autres pages
 import 'client_add_demande.dart';
 import 'client_history.dart';
 import 'profile/client_profile_hub.dart'; 
-// NOUVEL IMPORT POUR L'ONGLET MESSAGES
 import '../conversations_page.dart';
+import '../artisan/artisan_home.dart'; // ✅ IMPORT POUR LE RETOUR PRO
 
-class ClientHomePage extends StatefulWidget { // CHANGÉ EN STATEFUL POUR GÉRER LES ONGLETS
+class ClientHomePage extends StatefulWidget { 
   const ClientHomePage({super.key});
 
   @override
@@ -19,16 +23,78 @@ class ClientHomePage extends StatefulWidget { // CHANGÉ EN STATEFUL POUR GÉRER
 class _ClientHomePageState extends State<ClientHomePage> {
   int _currentIndex = 0;
 
-  // --- LES 3 ONGLETS PRINCIPAUX ---
   final List<Widget> _pages = [
-    const _HomeContent(),        // 1. Accueil (ton code actuel)
-    const ClientHistoryPage(),   // 2. Mes Demandes
-    const ConversationsPage(),   // 3. MESSAGES (Inbox centralisée)
+    const _HomeContent(),        
+    const ClientHistoryPage(),   
+    const ConversationsPage(),   
   ];
 
   @override
   Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
     return Scaffold(
+      // --- ✅ AJOUT DU DRAWER (ACCESSIBLE PARTOUT) ---
+      drawer: Drawer(
+        child: StreamBuilder<DocumentSnapshot>(
+          stream: FirebaseFirestore.instance.collection('users').doc(user?.uid).snapshots(),
+          builder: (context, snapshot) {
+            String role = 'client';
+            if (snapshot.hasData && snapshot.data!.exists) {
+              var userData = snapshot.data!.data() as Map<String, dynamic>?;
+              role = userData?['role'] ?? 'client';
+            }
+
+            return Column(
+              children: [
+                DrawerHeader(
+                  decoration: BoxDecoration(color: Theme.of(context).primaryColor),
+                  child: Center(
+                    child: Text(
+                      'Menu Client',
+                      style: GoogleFonts.poppins(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.home_outlined),
+                  title: const Text('Accueil'),
+                  onTap: () => Navigator.pop(context),
+                ),
+                
+                // --- 🚀 BOUTON RÉSERVÉ AUX ARTISANS ---
+                if (role == 'artisan') ...[
+                  const Divider(),
+                  ListTile(
+                    leading: const Icon(Icons.engineering_outlined, color: Colors.orange),
+                    title: const Text('Retour à l\'Espace Pro'),
+                    subtitle: const Text('Reprendre mon activité d\'artisan'),
+                    onTap: () {
+                      Navigator.pop(context); // Fermer le menu
+                      Navigator.pushAndRemoveUntil(
+                        context,
+                        MaterialPageRoute(builder: (context) => const ArtisanHomePage()),
+                        (route) => false,
+                      );
+                    },
+                  ),
+                ],
+
+                const Spacer(),
+                ListTile(
+                  leading: const Icon(Icons.logout, color: Colors.red),
+                  title: const Text('Déconnexion'),
+                  onTap: () async {
+                    await FirebaseAuth.instance.signOut();
+                    if (mounted) Navigator.pushReplacementNamed(context, '/login');
+                  },
+                ),
+                const SizedBox(height: 20),
+              ],
+            );
+          }
+        ),
+      ),
       body: _pages[_currentIndex],
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
@@ -49,17 +115,14 @@ class _ClientHomePageState extends State<ClientHomePage> {
           items: const [
             BottomNavigationBarItem(
               icon: Icon(Icons.home_rounded),
-              activeIcon: Icon(Icons.home_rounded),
               label: "Accueil",
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.assignment_rounded),
-              activeIcon: Icon(Icons.assignment_rounded),
               label: "Mes Demandes",
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.chat_bubble_rounded),
-              activeIcon: Icon(Icons.chat_bubble_rounded),
               label: "Messages",
             ),
           ],
@@ -69,7 +132,7 @@ class _ClientHomePageState extends State<ClientHomePage> {
   }
 }
 
-// --- NOUS ISOLONS TON CODE ACTUEL ICI POUR NE PAS TOUCHER À TES LIGNES ---
+// --- CONTENU DE L'ACCUEIL ---
 class _HomeContent extends StatelessWidget {
   const _HomeContent();
 
@@ -83,7 +146,7 @@ class _HomeContent extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        automaticallyImplyLeading: false, 
+        // ✅ J'ai enlevé automaticallyImplyLeading: false pour que l'icône menu (hamburger) s'affiche
         title: Row(
           children: [
             Icon(Icons.location_on, size: 18, color: Theme.of(context).primaryColor),
@@ -95,7 +158,6 @@ class _HomeContent extends StatelessWidget {
           ],
         ),
         actions: [
-          // BOUTON PROFIL (Conservé dans l'AppBar pour l'accès rapide)
           IconButton(
             icon: CircleAvatar(
               radius: 14,
@@ -130,14 +192,8 @@ class _HomeContent extends StatelessWidget {
             
             const SizedBox(height: 32),
 
-            // BARRE DE RECHERCHE
             InkWell(
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const ClientAddDemandePage()),
-                );
-              },
+              onTap: () => _goToForm(context),
               borderRadius: BorderRadius.circular(16),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
@@ -182,7 +238,6 @@ class _HomeContent extends StatelessWidget {
 
             const SizedBox(height: 32),
 
-            // GRILLE DES SERVICES
             Text(
               "Services populaires",
               style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600, color: const Color(0xFF1E293B)),
@@ -196,12 +251,42 @@ class _HomeContent extends StatelessWidget {
               crossAxisSpacing: 15,
               mainAxisSpacing: 15,
               children: [
-                _ServiceCard(icon: Icons.water_drop_rounded, label: "Plomberie", color: Colors.blue, onTap: () => _goToForm(context)),
-                _ServiceCard(icon: Icons.bolt_rounded, label: "Électricité", color: Colors.orange, onTap: () => _goToForm(context)),
-                _ServiceCard(icon: Icons.vpn_key_rounded, label: "Serrurerie", color: Colors.grey, onTap: () => _goToForm(context)),
-                _ServiceCard(icon: Icons.format_paint_rounded, label: "Peinture", color: Colors.purple, onTap: () => _goToForm(context)),
-                _ServiceCard(icon: Icons.grass_rounded, label: "Jardinage", color: Colors.green, onTap: () => _goToForm(context)),
-                _ServiceCard(icon: Icons.more_horiz_rounded, label: "Autre", color: Colors.blueGrey, onTap: () => _goToForm(context)),
+                _ServiceCard(
+                  icon: Icons.water_drop_rounded, 
+                  label: "Plomberie", 
+                  color: Colors.blue, 
+                  onTap: () => _goToForm(context, FixeoCategories.plomberie),
+                ),
+                _ServiceCard(
+                  icon: Icons.bolt_rounded, 
+                  label: "Électricité", 
+                  color: Colors.orange, 
+                  onTap: () => _goToForm(context, FixeoCategories.electricite),
+                ),
+                _ServiceCard(
+                  icon: Icons.vpn_key_rounded, 
+                  label: "Serrurerie", 
+                  color: Colors.grey, 
+                  onTap: () => _goToForm(context, FixeoCategories.serrurerie),
+                ),
+                _ServiceCard(
+                  icon: Icons.format_paint_rounded, 
+                  label: "Peinture", 
+                  color: Colors.purple, 
+                  onTap: () => _goToForm(context, FixeoCategories.peinture),
+                ),
+                _ServiceCard(
+                  icon: Icons.grass_rounded, 
+                  label: "Jardinage", 
+                  color: Colors.green, 
+                  onTap: () => _goToForm(context, FixeoCategories.jardinage),
+                ),
+                _ServiceCard(
+                  icon: Icons.more_horiz_rounded, 
+                  label: "Autre", 
+                  color: Colors.blueGrey, 
+                  onTap: () => _goToForm(context), 
+                ),
               ],
             ),
           ],
@@ -210,8 +295,13 @@ class _HomeContent extends StatelessWidget {
     );
   }
 
-  void _goToForm(BuildContext context) {
-    Navigator.push(context, MaterialPageRoute(builder: (context) => const ClientAddDemandePage()));
+  void _goToForm(BuildContext context, [String? category]) {
+    Navigator.push(
+      context, 
+      MaterialPageRoute(
+        builder: (context) => ClientAddDemandePage(preselectedCategory: category),
+      ),
+    );
   }
 }
 

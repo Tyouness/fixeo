@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:google_fonts/google_fonts.dart';
-
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'firebase_options.dart';
 
 // --- IMPORTS ---
 import 'screens/client/client_login.dart';
 import 'screens/artisan/artisan_login.dart';
 import 'splash_screen.dart';
+// TODO: Ajustez cet import vers votre vrai fichier de Chat
+// import 'screens/chat_page.dart'; 
+
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+  print("Notification reçue en arrière-plan : ${message.messageId}");
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,6 +22,8 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+
+  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
   runApp(const FixeoApp());
 }
@@ -69,8 +78,87 @@ class FixeoApp extends StatelessWidget {
   }
 }
 
-class FixeoAppHome extends StatelessWidget {
+class FixeoAppHome extends StatefulWidget {
   const FixeoAppHome({super.key});
+
+  @override
+  State<FixeoAppHome> createState() => _FixeoAppHomeState();
+}
+
+class _FixeoAppHomeState extends State<FixeoAppHome> {
+  
+  @override
+  void initState() {
+    super.initState();
+    _setupNotifications();
+  }
+
+  // ✅ LOGIQUE DE REDIRECTION (CLIC SUR NOTIFICATION)
+  void _handleNotificationClick(RemoteMessage message) {
+    if (message.data['type'] == 'chat') {
+      String? demandeId = message.data['demandeId'];
+      
+      if (demandeId != null && mounted) {
+        // ICI : Remplacez par votre navigation vers le chat
+        print("Navigation vers le chat pour la demande : $demandeId");
+        
+        /* Exemple de navigation :
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ChatPage(demandeId: demandeId),
+          ),
+        );
+        */
+      }
+    }
+  }
+
+  void _setupNotifications() async {
+    FirebaseMessaging messaging = FirebaseMessaging.instance;
+
+    await messaging.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+
+    // 1. Gérer le clic quand l'app est en ARRIÈRE-PLAN
+    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+      _handleNotificationClick(message);
+    });
+
+    // 2. Gérer le clic quand l'app était COMPLÈTEMENT FERMÉE
+    messaging.getInitialMessage().then((RemoteMessage? message) {
+      if (message != null) {
+        _handleNotificationClick(message);
+      }
+    });
+
+    // 3. Écouter les messages quand l'application est OUVERTE (Foreground)
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      if (message.notification != null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                "${message.notification!.title}: ${message.notification!.body}",
+                style: GoogleFonts.inter(fontWeight: FontWeight.w500),
+              ),
+              backgroundColor: const Color(0xFF1D1D1F),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              action: SnackBarAction(
+                label: "VOIR",
+                textColor: Colors.blue,
+                onPressed: () => _handleNotificationClick(message),
+              ),
+            ),
+          );
+        }
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -87,30 +175,24 @@ class FixeoAppHome extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const SizedBox(height: 40),
-
                 Icon(
                   Icons.build_circle_outlined,
                   size: 50,
                   color: primary,
                 ),
                 const SizedBox(height: 20),
-
                 Text(
                   'Bienvenue\nsur Fixeo.',
                   textAlign: TextAlign.left,
                   style: Theme.of(context).textTheme.displayLarge,
                 ),
-
                 const SizedBox(height: 15),
-
                 Text(
                   'L\'excellence pour vos travaux.\nSimple. Rapide. Vérifié.',
                   textAlign: TextAlign.left,
                   style: Theme.of(context).textTheme.bodyLarge,
                 ),
-
                 const SizedBox(height: 60),
-
                 _HeroAppleCard(
                   title: "Espace Client",
                   subtitle: "Trouver un artisan de confiance.",
@@ -121,9 +203,7 @@ class FixeoAppHome extends StatelessWidget {
                     MaterialPageRoute(builder: (_) => const ClientLoginPage()),
                   ),
                 ),
-
                 const SizedBox(height: 25),
-
                 _HeroAppleCard(
                   title: "Espace Artisan",
                   subtitle: "Accéder aux demandes de chantiers.",
@@ -134,7 +214,6 @@ class FixeoAppHome extends StatelessWidget {
                     MaterialPageRoute(builder: (_) => const ArtisanLoginPage()),
                   ),
                 ),
-
                 const SizedBox(height: 40),
               ],
             ),

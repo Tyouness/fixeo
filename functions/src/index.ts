@@ -1,17 +1,19 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import * as admin from "firebase-admin";
 
 admin.initializeApp();
-const db = admin.firestore();
+
+// ✅ Initialisation "lazy" (plus légère au démarrage)
+const getDb = () => admin.firestore();
 
 /**
  * MOTEUR DE NORMALISATION PHONÉTIQUE ET SYMBOLIQUE
  */
 function absoluteNormalize(text: string): string {
   let output = text.toLowerCase()
-    .normalize("NFD").replace(/[\u0300-\u036f]/g, ""); // Suppression des accents
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, ""); 
 
-  // Dictionnaire Phonétique Complet (Français & Obfuscation)
   const phoneticMap: { [key: string]: string } = {
     'quatrevingtdix': '9', 'quatrevingt': '8', 'soixantedix': '7', 'soixante': '6',
     'cinquante': '5', 'quarante': '4', 'trente': '3', 'vingt': '2', 'dix': '1',
@@ -33,17 +35,19 @@ function absoluteNormalize(text: string): string {
     output = output.replace(new RegExp(key, 'g'), phoneticMap[key]);
   });
 
-  // --- MODIFICATION : GESTION DES LIAISONS ET DIVISIONS ---
   const noiseWords = ['le', 'la', 'les', 'de', 'du', 'des', 'un', 'une', 'sur', 'pour', 'dans', 'avec'];
   
   return output
-    .replace(/['’]/g, ' ') // Remplace l' et d' par des espaces pour diviser les mots
-    .replace(/[^a-z0-9\s]/g, '') // Nettoyage de la ponctuation
-    .split(/\s+/) // Découpe en mots individuels
-    .filter(word => word.length > 1 && !noiseWords.includes(word)) // Filtre l, d, s et les petits mots de liaison
-    .join(''); // Recolle tout pour l'analyse radicale
+    .replace(/['’]/g, ' ') 
+    .replace(/[^a-z0-9\s]/g, '') 
+    .split(/\s+/) 
+    .filter(word => word.length > 1 && !noiseWords.includes(word)) 
+    .join(''); 
 }
 
+/**
+ * MESSAGERIE SÉCURISÉE (Filtrage anti-fraude)
+ */
 export const sendMessage = onCall({ maxInstances: 10 }, async (request) => {
   const auth = request.auth;
   if (!auth) throw new HttpsError("unauthenticated", "Connexion requise.");
@@ -51,8 +55,8 @@ export const sendMessage = onCall({ maxInstances: 10 }, async (request) => {
   const { demandeId, text } = request.data;
   const userId = auth.uid;
   const now = admin.firestore.Timestamp.now();
+  const db = getDb();
 
-  // A. RÉCUPÉRATION DE L'HISTORIQUE (Fenêtre de 2 min / 7 messages)
   const history = await db.collection("demandes").doc(demandeId).collection("messages")
     .where("senderId", "==", userId)
     .orderBy("timestamp", "desc")
@@ -70,8 +74,6 @@ export const sendMessage = onCall({ maxInstances: 10 }, async (request) => {
   const currentNormalized = absoluteNormalize(text);
   const rawSpaceless = text.replace(/[^a-z0-9]/gi, '').toLowerCase();
 
-  // B. DÉTECTION D'INTENTION (REGEX FLOUES DURCIES)
-  // Ajout du joker .* pour bloquer les liaisons comme "hors l'application"
   const intentPatterns = [
     /n[uu]m.*[ée]r?o?/i, /t[ée]l.*ph?o?n?e?/i, /wh?ats?.*app/i, /c[ao]ntact/i,
     /p[ay].*p[ao]l/i, /vir.*m[ée]nt/i, /li[quu].*id/i, /esp[èe]c/i, /bl[aa]ck/i, /cash/i,
@@ -81,15 +83,13 @@ export const sendMessage = onCall({ maxInstances: 10 }, async (request) => {
 
   const hasForbiddenIntent = intentPatterns.some(pattern => pattern.test(rawSpaceless) || pattern.test(currentNormalized));
 
-  // C. DÉTECTION DE COORDONNÉES
   const isSuspect = 
-    /\d{8,}/.test(normalized) || // 8 chiffres cumulés
-    /at.*com|at.*fr|arobase/.test(currentNormalized) || // Emails
-    /http|www|bitly/.test(currentNormalized) || // Liens
-    /(0|zero|o)[67]/.test(normalized); // Détection spécifique des numéros FR (06/07)
+    /\d{8,}/.test(normalized) || 
+    /at.*com|at.*fr|arobase/.test(currentNormalized) || 
+    /http|www|bitly/.test(currentNormalized) || 
+    /(0|zero|o)[67]/.test(normalized); 
 
   if (isSuspect || hasForbiddenIntent) {
-    // Audit silencieux pour l'admin
     await db.collection("blocked_attempts").add({
       senderId: userId,
       demandeId,
@@ -101,7 +101,6 @@ export const sendMessage = onCall({ maxInstances: 10 }, async (request) => {
     return { status: "blocked" };
   }
 
-  // D. ÉCRITURE (Uniquement si validé)
   await db.collection("demandes").doc(demandeId).collection("messages").add({
     senderId: userId,
     text: text,
@@ -115,4 +114,136 @@ export const sendMessage = onCall({ maxInstances: 10 }, async (request) => {
   });
 
   return { status: "ok" };
+});
+
+/**
+ * NOTIFICATIONS : NOUVELLE DEMANDE PUBLIÉE
+ */
+export const onDemandeCreated = onDocumentCreated("demandes/{demandeId}", async (event) => {
+  const demande = event.data?.data();
+  if (!demande) return;
+
+  const db = getDb();
+  const category = demande.category;
+  const titre = demande.title;
+  const clientPseudo = demande.client_pseudo || "Un client";
+
+  const artisansSnapshot = await db.collection("users")
+    .where("role", "in", ["artisan", "pro"])
+    .where("artisan_profile.categories", "array-contains", category)
+    .get();
+
+  const tasks: Promise<any>[] = [];
+
+  artisansSnapshot.forEach((doc) => {
+    const artisan = doc.data();
+    if (artisan.fcmToken) {
+      tasks.push(admin.messaging().send({
+        notification: {
+          title: `Nouveau chantier : ${category} !`,
+          body: `${clientPseudo} a besoin de : ${titre}`,
+        },
+        token: artisan.fcmToken,
+      }));
+    }
+
+    if (artisan.email) {
+      tasks.push(db.collection("mail").add({
+        to: artisan.email,
+        message: {
+          subject: `Fixeo : Nouvelle opportunité en ${category}`,
+          html: `<h3>Bonjour !</h3><p>Un nouveau chantier "<strong>${titre}</strong>" est disponible.</p>`,
+        }
+      }));
+    }
+  });
+
+  return Promise.all(tasks);
+});
+
+/**
+ * NOTIFICATIONS : ARTISAN ACCEPTE LE CHANTIER
+ */
+export const onDemandeAccepted = onDocumentUpdated("demandes/{demandeId}", async (event) => {
+  const newData = event.data?.after.data();
+  const oldData = event.data?.before.data();
+
+  if (!newData || !oldData) return;
+
+  if (oldData.status !== "proposed" && newData.status === "proposed") {
+    const db = getDb();
+    const clientEmail = newData.client_email;
+    const artisanName = newData.proposed_artisan_pseudo || "Un artisan";
+
+    const clientDoc = await db.collection("users").doc(newData.client_id).get();
+    const clientToken = clientDoc.data()?.fcmToken;
+
+    const clientTasks: Promise<any>[] = [];
+
+    if (clientToken) {
+      clientTasks.push(admin.messaging().send({
+        notification: {
+          title: "Artisan disponible !",
+          body: `${artisanName} a répondu à votre demande.`,
+        },
+        token: clientToken,
+      }));
+    }
+
+    if (clientEmail) {
+      clientTasks.push(db.collection("mail").add({
+        to: clientEmail,
+        message: {
+          subject: "Un artisan souhaite intervenir !",
+          text: `${artisanName} vient de répondre à votre demande sur Fixeo.`,
+        }
+      }));
+    }
+    return Promise.all(clientTasks);
+  }
+  return;
+});
+
+/**
+ * 🔔 NOUVEAU : NOTIFICATIONS PUSH POUR LES MESSAGES DU CHAT
+ */
+export const onMessageCreated = onDocumentCreated("demandes/{demandeId}/messages/{messageId}", async (event) => {
+  const messageData = event.data?.data();
+  if (!messageData) return;
+
+  const db = getDb();
+  const senderId = messageData.senderId;
+  const text = messageData.text;
+  const demandeId = event.params.demandeId;
+
+  // 1. Récupérer la demande pour identifier les participants
+  const demandeDoc = await db.collection("demandes").doc(demandeId).get();
+  const demande = demandeDoc.data();
+  if (!demande) return;
+
+  // 2. Déterminer qui doit recevoir la notification
+  // Si l'envoyeur est le client, le destinataire est l'artisan (et inversement)
+  const recipientId = (senderId === demande.client_id) ? demande.proposed_artisan_id : demande.client_id;
+  
+  if (!recipientId) return;
+
+  // 3. Récupérer le token du destinataire
+  const recipientDoc = await db.collection("users").doc(recipientId).get();
+  const token = recipientDoc.data()?.fcmToken;
+
+  if (token) {
+    return admin.messaging().send({
+      notification: {
+        title: "Nouveau message sur Fixeo",
+        body: text.length > 60 ? text.substring(0, 57) + "..." : text,
+      },
+      data: {
+        demandeId: demandeId,
+        click_action: "FLUTTER_NOTIFICATION_CLICK",
+        type: "chat"
+      },
+      token: token,
+    });
+  }
+  return;
 });

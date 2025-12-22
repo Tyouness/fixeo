@@ -18,6 +18,8 @@ dependencies:
   cupertino_icons: ^1.0.8
   
   # --- FIREBASE ---
+  image_picker: ^1.0.7        # ✅ Ajoutez ceci
+  firebase_storage: ^13.0.5   # ✅ Ajoutez ceci pour stocker les photos
   firebase_core: ^4.3.0
   firebase_auth: ^6.1.3
   cloud_firestore: ^6.1.1
@@ -34,6 +36,7 @@ dependencies:
   # --- VOIP & PERMISSIONS ---
   agora_rtc_engine: ^6.3.0  # AJOUTÉ: Pour les appels audio
   permission_handler: ^11.3.0 # AJOUTÉ: Pour demander l'accès micro
+  firebase_messaging: ^16.1.0
 
 dev_dependencies:
   flutter_test:

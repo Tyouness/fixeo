@@ -13,21 +13,16 @@ class Sentinel {
     'douze': '2', 'treize': '3', 'quatorze': '4', 'quinze': '5', 'seize': '6'
   };
 
-  // Normalisation pour détection anti-contournement
   static String normalize(String text) {
     String output = text.toLowerCase();
     
-    // 1. Enlever les accents
     var withDia = 'àáâãäåèéêëìíîïòóôõöùúûüñç';
     var withoutDia = 'aaaaaaeeeeiiiiooooouuuunc';
     for (int i = 0; i < withDia.length; i++) {
       output = output.replaceAll(withDia[i], withoutDia[i]);
     }
 
-    // 2. Mots-nombres -> Chiffres
     _wordToDigit.forEach((word, digit) => output = output.replaceAll(word, digit));
-
-    // 3. Supprimer tout ce qui n'est pas lettre ou chiffre (points, tirets, espaces)
     output = output.replaceAll(RegExp(r'[^a-z0-9]'), '');
     
     return output;
@@ -36,16 +31,13 @@ class Sentinel {
   static bool isForbidden(String rawText) {
     final clean = normalize(rawText);
 
-    // A. Coordonnées (Tél: 8 chiffres ou + | Email: patterns @ ou [at])
     if (RegExp(r'\d{8,}').hasMatch(clean)) return true;
     if (rawText.contains('@') || rawText.contains('[at]') || (clean.contains('at') && clean.contains('com'))) return true;
 
-    // B. Liens et Apps externes
     if (clean.contains('http') || clean.contains('www') || clean.contains('bitly')) return true;
     final apps = ['whatsapp', 'telegram', 'signal', 'messenger', 'insta', 'snap', 'discord', 'facebook'];
     for (var app in apps) { if (clean.contains(app)) return true; }
 
-    // C. Paiements hors plateforme
     final pay = ['cash', 'liquide', 'especes', 'aublack', 'horsappli', 'paypal', 'lydia', 'revolut', 'virement', 'rib', 'iban'];
     for (var word in pay) { if (clean.contains(word)) return true; }
 
@@ -56,7 +48,7 @@ class Sentinel {
 class ChatPage extends StatefulWidget {
   final String demandeId;
   final String titreChantier;
-  final String emailDestinataire;
+  final String emailDestinataire; // Contient désormais le pseudo anonyme
 
   const ChatPage({
     super.key, 
@@ -75,11 +67,16 @@ class _ChatPageState extends State<ChatPage> {
   final userId = FirebaseAuth.instance.currentUser?.uid;
   bool _isSending = false;
 
+  // --- 🛡️ GESTIONNAIRE D'ERREURS SIMPLIFIÉ ---
+  String _getFriendlyErrorMessage(dynamic e) {
+    debugPrint("Erreur Chat: $e");
+    return "Impossible d'envoyer le message. Vérifiez votre connexion internet.";
+  }
+
   void _envoyerMessage() async {
     final text = _messageController.text.trim();
     if (text.isEmpty || _isSending) return;
 
-    // --- 1. PRÉ-FILTRE LOCAL (SENTINEL) ---
     if (Sentinel.isForbidden(text)) {
       _showSecurityAlert();
       return;
@@ -89,7 +86,6 @@ class _ChatPageState extends State<ChatPage> {
     _messageController.clear();
 
     try {
-      // --- 2. APPEL BACKEND (DÉCISION FINALE + WRITE) ---
       final result = await FirebaseFunctions.instance
           .httpsCallable('sendMessage')
           .call({
@@ -103,12 +99,15 @@ class _ChatPageState extends State<ChatPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Erreur d'envoi : $e"), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(_getFriendlyErrorMessage(e)), 
+            backgroundColor: Colors.red
+          ),
         );
       }
     } finally {
       if (mounted) setState(() => _isSending = false);
-      _chatFocusNode.requestFocus(); // Redonne le focus au clavier après envoi
+      _chatFocusNode.requestFocus();
     }
   }
 
@@ -116,7 +115,7 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text("⚠️ Message non envoyé pour des raisons de sécurité.\nLes échanges de coordonnées et paiements hors plateforme sont interdits."),
+        content: Text("⚠️ Message bloqué.\nLes échanges de coordonnées et paiements hors appli sont interdits pour votre sécurité."),
         backgroundColor: Colors.redAccent,
         duration: Duration(seconds: 4),
       ),
@@ -132,13 +131,13 @@ class _ChatPageState extends State<ChatPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(widget.titreChantier, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+            // ✅ Affiche désormais le pseudo anonyme au lieu de l'email
             Text(widget.emailDestinataire, style: const TextStyle(fontSize: 11, color: Colors.grey)),
           ],
         ),
       ),
       body: Column(
         children: [
-          // LISTE DES MESSAGES
           Expanded(
             child: StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
@@ -148,7 +147,11 @@ class _ChatPageState extends State<ChatPage> {
                   .orderBy('timestamp', descending: true)
                   .snapshots(),
               builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(child: Text("Erreur de chargement des messages."));
+                }
                 if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                
                 final messages = snapshot.data!.docs;
 
                 return ListView.builder(
@@ -186,7 +189,6 @@ class _ChatPageState extends State<ChatPage> {
             ),
           ),
 
-          // BARRE D'ENVOI (CHAMP DE TEXTE)
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -199,7 +201,6 @@ class _ChatPageState extends State<ChatPage> {
                   child: RawKeyboardListener(
                     focusNode: FocusNode(),
                     onKey: (RawKeyEvent event) {
-                      // Détection touche ENTER (Desktop/Web)
                       if (event is RawKeyDownEvent && 
                           event.logicalKey == LogicalKeyboardKey.enter && 
                           !event.isShiftPressed) {
@@ -212,7 +213,7 @@ class _ChatPageState extends State<ChatPage> {
                       minLines: 1,
                       maxLines: 5,
                       textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _envoyerMessage(), // ENTER sur Mobile
+                      onSubmitted: (_) => _envoyerMessage(),
                       decoration: InputDecoration(
                         hintText: "Écrivez votre message...",
                         filled: true,

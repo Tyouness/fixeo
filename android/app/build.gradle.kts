@@ -11,7 +11,7 @@ plugins {
 android {
     namespace = "com.example.fixeo"
     // MODIFICATION 1 : On force la version 34 pour Stripe
-    compileSdk = 34 
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -30,17 +30,25 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         
         // MODIFICATION 2 : On force le minimum à 21 pour Stripe
-        minSdk = 21 
+        minSdk = flutter.minSdkVersion 
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
     buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+        getByName("release") {
+            // On garde votre config de debug pour l'instant
             signingConfig = signingConfigs.getByName("debug")
+            
+            // ✅ Syntaxe Kotlin : isMinifyEnabled avec un '='
+            isMinifyEnabled = true
+            
+            // ✅ Syntaxe Kotlin : parenthèses et doubles guillemets ""
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 }

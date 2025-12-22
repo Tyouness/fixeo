@@ -4,10 +4,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'artisan_history.dart';
 import 'profile/artisan_profile_hub.dart'; 
-// NOUVEL IMPORT POUR L'ONGLET MESSAGES
+import 'demande_detail_artisan.dart'; // Si les deux fichiers sont dans le même dossier
+import '../client/client_home.dart'; 
+import '../client/client_login.dart'; // ✅ AJOUT DE L'IMPORT POUR LA DÉCONNEXION
 import '../conversations_page.dart';
+// ✅ IMPORT DE LA SOURCE DE LA PAGE D'ACCUEIL
+import '../../main.dart'; 
 
-class ArtisanHomePage extends StatefulWidget { // CHANGÉ EN STATEFUL POUR LES ONGLETS
+class ArtisanHomePage extends StatefulWidget {
   const ArtisanHomePage({super.key});
 
   @override
@@ -17,11 +21,16 @@ class ArtisanHomePage extends StatefulWidget { // CHANGÉ EN STATEFUL POUR LES O
 class _ArtisanHomePageState extends State<ArtisanHomePage> {
   int _currentIndex = 0;
 
-  // --- LES 3 ONGLETS DE L'ESPACE PRO ---
+  final List<String> _titles = [
+    "Espace Pro",
+    "Mes Chantiers",
+    "Messages",
+  ];
+
   final List<Widget> _pages = [
-    const _ArtisanHomeContent(), // 1. Opportunités (ton code actuel)
-    const ArtisanHistoryPage(),  // 2. Mes Chantiers
-    const ConversationsPage(),   // 3. MESSAGES (Inbox centralisée)
+    const _ArtisanHomeContent(), 
+    const ArtisanHistoryPage(),  
+    const ConversationsPage(),   
   ];
 
   @override
@@ -29,7 +38,96 @@ class _ArtisanHomePageState extends State<ArtisanHomePage> {
     final primaryColor = Theme.of(context).colorScheme.secondary;
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: AppBar(
+        // ✅ ON SUPPRIME "automaticallyImplyLeading: false"
+        backgroundColor: Colors.white,
+        elevation: 0,
+        iconTheme: IconThemeData(color: primaryColor),
+        title: Row(
+          children: [
+            Icon(Icons.handyman_rounded, size: 20, color: primaryColor),
+            const SizedBox(width: 8),
+            Text(
+              _titles[_currentIndex], 
+              style: GoogleFonts.poppins(fontSize: 16, color: const Color(0xFF1E293B), fontWeight: FontWeight.w600)
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: CircleAvatar(
+              radius: 14,
+              backgroundColor: primaryColor.withOpacity(0.1), 
+              child: Icon(Icons.person_rounded, size: 18, color: primaryColor),
+            ),
+            tooltip: "Mon profil",
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ArtisanProfileHub())),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+
+      drawer: Drawer(
+        child: Column(
+          children: [
+            DrawerHeader(
+              decoration: BoxDecoration(color: primaryColor),
+              child: Center(
+                child: Text(
+                  'Menu Professionnel',
+                  style: GoogleFonts.poppins(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.dashboard_outlined),
+              title: const Text('Tableau de bord Pro'),
+              onTap: () => Navigator.pop(context),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.person_search_outlined, color: Colors.blue),
+              title: const Text('Besoin d\'un dépannage ?'),
+              subtitle: const Text('Passer en mode client'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const ClientHomePage()),
+                );
+              },
+            ),
+            const Spacer(),
+            // --- ✅ CORRECTION DE LA DÉCONNEXION ---
+            ListTile(
+              leading: const Icon(Icons.logout, color: Colors.red),
+              title: const Text('Déconnexion'),
+              onTap: () async {
+                // 1. On ferme le Drawer d'abord pour libérer le contexte
+                Navigator.pop(context); 
+                
+                // 2. On déconnecte de Firebase
+                await FirebaseAuth.instance.signOut();
+                
+                // 3. On redirige vers la page d'accueil (image_b4fb05.png)
+                if (mounted) {
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    // ✅ UTILISATION DE LA CLASSE RÉELLE FixeoAppHome
+                    MaterialPageRoute(builder: (context) => const FixeoAppHome()), 
+                    (route) => false,
+                  );
+                }
+              },
+            ),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+
       body: _pages[_currentIndex],
+
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           boxShadow: [
@@ -66,18 +164,17 @@ class _ArtisanHomePageState extends State<ArtisanHomePage> {
   }
 }
 
-// --- NOUS ISOLONS TON CODE ACTUEL ICI POUR NE PAS TOUCHER À TES LIGNES ---
 class _ArtisanHomeContent extends StatelessWidget {
   const _ArtisanHomeContent();
 
-  // Fonction pour proposer ses services (Handshake)
   Future<void> accepterChantier(BuildContext context, String demandeId) async {
     try {
       final uid = FirebaseAuth.instance.currentUser?.uid;
-      
       final artisanSnap = await FirebaseFirestore.instance.collection('users').doc(uid).get();
-      final String nomEntreprise = artisanSnap.get('displayName') ?? "Artisan Pro";
-      final double noteActuelle = (artisanSnap.get('avgRating') ?? 0.0).toDouble();
+      final userData = artisanSnap.data();
+      
+      final String nomEntreprise = userData?['displayName'] ?? "Artisan Pro";
+      final double noteActuelle = (userData?['artisan_profile']?['avgRating'] ?? 0.0).toDouble();
 
       await FirebaseFirestore.instance
           .collection('demandes')
@@ -108,37 +205,7 @@ class _ArtisanHomeContent extends StatelessWidget {
     final user = FirebaseAuth.instance.currentUser;
     final primaryColor = Theme.of(context).colorScheme.secondary;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        title: Row(
-          children: [
-            Icon(Icons.handyman_rounded, size: 20, color: primaryColor),
-            const SizedBox(width: 8),
-            Text(
-              "Espace Pro", 
-              style: GoogleFonts.poppins(fontSize: 16, color: const Color(0xFF1E293B), fontWeight: FontWeight.w600)
-            ),
-          ],
-        ),
-        actions: [
-          // BOUTON PROFIL (Conservé pour l'accès rapide)
-          IconButton(
-            icon: CircleAvatar(
-              radius: 14,
-              backgroundColor: primaryColor.withOpacity(0.1), 
-              child: Icon(Icons.person_rounded, size: 18, color: primaryColor),
-            ),
-            tooltip: "Mon profil",
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ArtisanProfileHub())),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Column(
+    return Column(
         children: [
           Container(
             width: double.infinity,
@@ -171,7 +238,10 @@ class _ArtisanHomeContent extends StatelessWidget {
                 }
 
                 final userData = userSnapshot.data?.data() as Map<String, dynamic>?;
-                final List<String> mesCategories = List<String>.from(userData?['categories'] ?? []);
+                
+                final List<String> mesCategories = List<String>.from(
+                  userData?['artisan_profile']?['categories'] ?? []
+                );
 
                 Query query = FirebaseFirestore.instance.collection('demandes')
                     .where('status', isEqualTo: 'pending')
@@ -205,7 +275,7 @@ class _ArtisanHomeContent extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(horizontal: 40),
                               child: Text(
                                 mesCategories.isEmpty 
-                                    ? "Revenez un peu plus tard." 
+                                    ? "Veuillez configurer vos spécialités dans votre profil." 
                                     : "Aucune offre dans vos spécialités (${mesCategories.join(', ')}) pour le moment.",
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.inter(fontSize: 14, color: Colors.grey.shade400),
@@ -223,11 +293,22 @@ class _ArtisanHomeContent extends StatelessWidget {
                         var data = snapshot.data!.docs[index].data() as Map<String, dynamic>;
                         String id = snapshot.data!.docs[index].id;
 
-                        return _ChantierCard(
-                          data: data,
-                          demandeId: id,
-                          onAccept: () => accepterChantier(context, id),
-                          accentColor: primaryColor,
+                        // ✅ RENDRE LA CARTE CLIQUABLE VERS LES DÉTAILS
+                        return InkWell(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => DemandeDetailArtisan(demandeId: id, data: data),
+                              ),
+                            );
+                          },
+                          child: _ChantierCard(
+                            data: data,
+                            demandeId: id,
+                            onAccept: () => accepterChantier(context, id),
+                            accentColor: primaryColor,
+                          ),
                         );
                       },
                     );
@@ -237,7 +318,6 @@ class _ArtisanHomeContent extends StatelessWidget {
             ),
           ),
         ],
-      ),
     );
   }
 }
@@ -257,6 +337,10 @@ class _ChantierCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // ✅ RÉCUPÉRATION DE LA PREMIÈRE IMAGE (Si elle existe)
+    final List<dynamic> images = data['images'] ?? [];
+    final String? firstImageUrl = images.isNotEmpty ? images.first : null;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
@@ -274,13 +358,20 @@ class _ChantierCard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // --- ✅ AFFICHAGE IMAGE OU ICÔNE ---
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  width: 60,
+                  height: 60,
                   decoration: BoxDecoration(
                     color: accentColor.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(12),
+                    image: firstImageUrl != null 
+                        ? DecorationImage(image: NetworkImage(firstImageUrl), fit: BoxFit.cover)
+                        : null,
                   ),
-                  child: Icon(Icons.build_circle_outlined, color: accentColor, size: 24),
+                  child: firstImageUrl == null 
+                      ? Icon(Icons.build_circle_outlined, color: accentColor, size: 24)
+                      : null,
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -305,7 +396,7 @@ class _ChantierCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        "Client : ${data['client_email'] ?? 'Anonyme'}",
+                        "Client : ${data['client_pseudo'] ?? 'Anonyme'}",
                         style: GoogleFonts.inter(fontSize: 12, color: const Color(0xFF94A3B8)),
                       ),
                     ],
@@ -326,21 +417,31 @@ class _ChantierCard extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: onAccept,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: accentColor,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  elevation: 0,
+            child: Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: onAccept,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accentColor,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      elevation: 0,
+                    ),
+                    child: Text(
+                      "POSTULER DIRECTEMENT",
+                      style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                    ),
+                  ),
                 ),
-                child: Text(
-                  "ACCEPTER LE CHANTIER",
-                  style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
-                ),
-              ),
+                const SizedBox(width: 10),
+                // ✅ INDICATION VISUELLE QUE L'ON PEUT VOIR PLUS
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(14)),
+                  child: const Icon(Icons.arrow_forward_ios_rounded, size: 16, color: Colors.grey),
+                )
+              ],
             ),
           ),
         ],

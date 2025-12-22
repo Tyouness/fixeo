@@ -31,6 +31,16 @@ class ConversationsPage extends StatelessWidget {
             .orderBy('lastMessageTime', descending: true)
             .snapshots(),
         builder: (context, snapshot) {
+          // --- ✅ GESTION DES ERREURS SIMPLIFIÉE ---
+          if (snapshot.hasError) {
+            return Center(
+              child: Text(
+                "Impossible de charger vos messages pour le moment.",
+                style: GoogleFonts.inter(color: Colors.grey),
+              ),
+            );
+          }
+
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
@@ -61,11 +71,12 @@ class ConversationsPage extends StatelessWidget {
               final data = docs[index].data() as Map<String, dynamic>;
               final id = docs[index].id;
               
-              // Déterminer l'autre utilisateur pour l'affichage
+              // --- 🕵️ LOGIQUE D'ANONYMAT ---
+              // On affiche le pseudo au lieu du nom réel ou de l'email
               bool isClient = data['client_id'] == uid;
               String nomAffiche = isClient 
-                  ? (data['proposed_artisan_name'] ?? "Artisan") 
-                  : (data['client_email'] ?? "Client");
+                  ? (data['proposed_artisan_pseudo'] ?? data['proposed_artisan_name'] ?? "Artisan") 
+                  : (data['client_pseudo'] ?? "Client");
               
               String lastMsg = data['lastMessage'] ?? "";
               Timestamp? time = data['lastMessageTime'] as Timestamp?;
@@ -85,7 +96,7 @@ class ConversationsPage extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        nomAffiche,
+                        nomAffiche, // ✅ Affiche le pseudonyme anonyme
                         style: GoogleFonts.inter(fontWeight: FontWeight.bold, fontSize: 15),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -125,7 +136,10 @@ class ConversationsPage extends StatelessWidget {
                       builder: (_) => ChatPage(
                         demandeId: id,
                         titreChantier: data['title'] ?? 'Chat',
-                        emailDestinataire: isClient ? (data['proposed_artisan_email'] ?? "Artisan") : (data['client_email'] ?? "Client"),
+                        // ✅ On passe le pseudo pour le titre du chat
+                        emailDestinataire: isClient 
+                            ? (data['proposed_artisan_pseudo'] ?? "Artisan") 
+                            : (data['client_pseudo'] ?? "Client"),
                       ),
                     ),
                   );

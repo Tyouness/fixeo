@@ -22,9 +22,12 @@ class ArtisanDetailView extends StatelessWidget {
           if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
           
           final data = snapshot.data!.data() as Map<String, dynamic>;
-          final double avg = (data['avgRating'] ?? 0.0).toDouble();
-          final int count = data['ratingCount'] ?? 0;
-          final int jobs = data['jobsCompleted'] ?? 0;
+          // ✅ RÉCUPÉRATION DES INFOS DANS LE SOUS-PROFIL PRO
+          final profile = data['artisan_profile'] as Map<String, dynamic>?;
+
+          final double avg = (profile?['avgRating'] ?? 0.0).toDouble();
+          final int count = profile?['ratingCount'] ?? 0;
+          final int jobs = profile?['jobsCompleted'] ?? 0;
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(24),
@@ -36,11 +39,20 @@ class ArtisanDetailView extends StatelessWidget {
                   child: Column(
                     children: [
                       CircleAvatar(
-                        radius: 45, backgroundColor: Colors.orange.shade100,
-                        child: Text(data['displayName']?[0] ?? "A", style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.orange)),
+                        radius: 45, 
+                        backgroundColor: Colors.orange.shade100,
+                        // ✅ UTILISATION DU PSEUDO POUR L'INITIALE
+                        child: Text(
+                          data['displayName']?[0] ?? "A", 
+                          style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.orange)
+                        ),
                       ),
                       const SizedBox(height: 15),
-                      Text(data['displayName'] ?? "Entreprise Pro", style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold)),
+                      // ✅ AFFICHAGE DU PSEUDONYME ANONYME
+                      Text(
+                        data['displayName'] ?? "Artisan Pro", 
+                        style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold)
+                      ),
                       const SizedBox(height: 8),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -64,7 +76,8 @@ class ArtisanDetailView extends StatelessWidget {
                     children: [
                       _buildStat("Missions", "$jobs"),
                       const VerticalDivider(),
-                      _buildStat("Ville", data['city'] ?? "N/A"),
+                      // ✅ AFFICHAGE DE L'ADRESSE PRO (VILLE)
+                      _buildStat("Ville", profile?['address']?.split(',').last.trim() ?? "N/A"),
                     ],
                   ),
                 ),
@@ -72,14 +85,17 @@ class ArtisanDetailView extends StatelessWidget {
 
                 const Text("Présentation", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 10),
-                Text(data['bio'] ?? "Cet artisan n'a pas encore rédigé sa présentation.", style: const TextStyle(color: Colors.black87, height: 1.5)),
+                Text(
+                  profile?['bio'] ?? "Cet artisan n'a pas encore rédigé sa présentation.", 
+                  style: const TextStyle(color: Colors.black87, height: 1.5)
+                ),
                 const SizedBox(height: 30),
 
                 const Text("Spécialités", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
-                  children: (data['categories'] as List? ?? []).map((c) => Chip(label: Text(c))).toList(),
+                  children: (profile?['categories'] as List? ?? []).map((c) => Chip(label: Text(c))).toList(),
                 ),
                 
                 const SizedBox(height: 30),
@@ -102,6 +118,11 @@ class ArtisanDetailView extends StatelessWidget {
                         final rev = doc.data() as Map<String, dynamic>;
                         return Card(
                           margin: const EdgeInsets.only(bottom: 12),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(color: Colors.grey.shade100),
+                          ),
                           child: ListTile(
                             title: Text("${rev['rating']} / 5 ⭐", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                             subtitle: Text(rev['review'] ?? "Pas de commentaire.", style: const TextStyle(fontSize: 12)),
